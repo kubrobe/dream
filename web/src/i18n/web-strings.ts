@@ -10,6 +10,11 @@ export const WEB_STRINGS: Record<string, Entry> = {
   nav_login: { en: "Log in", ru: "Войти", uz: "Kirish" },
   nav_signup: { en: "Sign up free", ru: "Регистрация", uz: "Roʻyxatdan oʻtish" },
   nav_open_app: { en: "Open my path", ru: "Открыть мой путь", uz: "Yoʻlimni ochish" },
+  err_server_waking: {
+    en: "The database is waking up (the free plan sleeps after a quiet week). Try again in a minute.",
+    ru: "База данных просыпается (бесплатный тариф засыпает после недели без посетителей). Попробуй через минуту.",
+    uz: "Maʼlumotlar bazasi uygʻonmoqda (bepul tarif bir hafta tashrifsiz qolsa uxlaydi). Bir daqiqadan soʻng qayta urinib koʻring.",
+  },
   skip_to_content: { en: "Skip to content", ru: "Перейти к содержимому", uz: "Asosiy qismga oʻtish" },
 
   hero_title: {
