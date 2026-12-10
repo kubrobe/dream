@@ -18,3 +18,7 @@ services:
         value: https://fryulyyrppyimbshsnvf.supabase.co
       - key: SUPABASE_ANON_KEY
         value: sb_publishable_W5GebSnGN1vd2umX-qKGkw_qSNNFSIi
+      # MongoDB Atlas connection string for the events and reviews collections (Big Data part).
+      # Secret: set it in the Render dashboard (Environment), never in this file.
+      - key: MONGODB_URI
+        sync: false

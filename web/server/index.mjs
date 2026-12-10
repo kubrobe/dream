@@ -9,6 +9,11 @@
 //   POST /api/enroll        demo purchase: ONE database transaction (enroll_course): enrollment + 2 ledger rows
 //   GET  /api/search?q=&lang=&section=   search roadmap, guide, courses and universities; every search is logged
 //   GET  /api/insights/search?days=30    what students search for (from search_log, 500k rows)
+//   POST /api/events                     log what a student did (MongoDB, collection events)
+//   GET  /api/events/summary?days=30     activity dashboard (MongoDB aggregation with $facet)
+//   GET  /api/courses/:id/reviews        reviews of one course (MongoDB, collection reviews)
+//   POST /api/courses/:id/reviews        write a review (signed-in students only)
+//   GET  /api/reviews/summary            average rating and 1-5 histogram per course (MongoDB aggregation)
 //
 // The server uses only the public (publishable) Supabase key. For /api/enroll it forwards the
 // signed-in user's own token, so Row Level Security still decides what is allowed.
@@ -18,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { split, PLATFORM_PERCENT } from "./money.mjs";
 import { cleanQuery, cleanLang, pickSection, ilikeAny } from "./search.mjs";
+import { getDb, mongoHealth, eventsSummaryPipeline, reviewsSummaryPipeline, cleanEvent, cleanReview, COURSES } from "./mongo.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = join(here, "../dist");
@@ -66,8 +72,10 @@ api.get("/", (req, res) => {
       "GET /api/health", "GET /api/stats", "GET /api/courses", "GET /api/courses/:id/quote",
       "POST /api/enroll  (Authorization: Bearer <user access token>, body {course_id})",
       "GET /api/search?q=topik&lang=uz", "GET /api/insights/search?days=30",
+      "POST /api/events", "GET /api/events/summary?days=30",
+      "GET /api/courses/:id/reviews", "POST /api/courses/:id/reviews", "GET /api/reviews/summary",
     ],
-    database: "Supabase (PostgreSQL + Auth + Row Level Security), shared with the Android app",
+    database: "Supabase (PostgreSQL + Auth + Row Level Security), shared with the Android app; MongoDB Atlas for events and reviews",
   });
 });
 
@@ -80,9 +88,10 @@ api.get("/health", async (req, res) => {
   } catch (e) {
     supabase = { reachable: false, error: e.name === "TimeoutError" ? "timeout" : "network" };
   }
+  const mongodb = await mongoHealth();
   res.status(supabase.reachable ? 200 : 503).json({
     ok: supabase.reachable, service: "dream-web", version: VERSION,
-    time: new Date().toISOString(), uptime_s: Math.round((Date.now() - STARTED) / 1000), supabase,
+    time: new Date().toISOString(), uptime_s: Math.round((Date.now() - STARTED) / 1000), supabase, mongodb,
   });
 });
 
@@ -205,6 +214,68 @@ api.get("/insights/search", async (req, res) => {
     res.status(503).json({ error_key: "err_offline" });
   }
 });
+
+// ---------------- MongoDB routes ----------------
+/** Runs a handler with the Mongo database; answers 503 when MongoDB is not configured or not reachable. */
+const withMongo = (handler) => async (req, res) => {
+  let db;
+  try { db = await getDb(); } catch { return res.status(503).json({ error_key: "err_offline", mongodb: "unreachable" }); }
+  if (!db) return res.status(503).json({ error_key: "err_offline", mongodb: "not configured (MONGODB_URI)" });
+  try { await handler(db, req, res); } catch (e) { console.error(e); res.status(500).json({ error_key: "err_server" }); }
+};
+
+api.post("/events", withMongo(async (db, req, res) => {
+  const doc = cleanEvent(req.body);
+  if (!doc) return res.status(400).json({ error_key: "err_bad_event" });
+  await db.collection("events").insertOne(doc);
+  res.status(201).json({ ok: true });
+}));
+
+api.get("/events/summary", withMongo(async (db, req, res) => {
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+  const t0 = Date.now();
+  const [f] = await db.collection("events").aggregate(eventsSummaryPipeline(days)).toArray();
+  const all = await db.collection("events").estimatedDocumentCount();
+  res.json({
+    days, all_time: all, total: f.total[0]?.n || 0, active_sessions: f.active_sessions[0]?.n || 0,
+    by_type: Object.fromEntries(f.by_type.map((x) => [x._id, x.n])),
+    by_platform: Object.fromEntries(f.by_platform.map((x) => [x._id, x.n])),
+    per_day: f.per_day.map((x) => ({ day: x._id, n: x.n })),
+    top_lessons: f.top_lessons.map((x) => ({ lesson_id: x._id, course_id: x.course_id, opens: x.opens, avg_seconds: Math.round(x.avg_seconds) })),
+    query_ms: Date.now() - t0, source: "mongodb events",
+  });
+}));
+
+api.get("/courses/:id/reviews", withMongo(async (db, req, res) => {
+  if (!COURSES.includes(req.params.id)) return res.status(404).json({ error_key: "err_course_missing" });
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const reviews = await db.collection("reviews").find({ course_id: req.params.id }, { projection: { _id: 0, seed: 0, user_id: 0 } })
+    .sort({ helpful: -1, ts: -1 }).limit(limit).toArray();
+  res.json({ course_id: req.params.id, reviews });
+}));
+
+api.post("/courses/:id/reviews", withMongo(async (db, req, res) => {
+  const token = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return res.status(401).json({ error_key: "err_sign_in_first" });
+  if (!COURSES.includes(req.params.id)) return res.status(404).json({ error_key: "err_course_missing" });
+  const review = cleanReview(req.body);
+  if (!review) return res.status(400).json({ error_key: "err_bad_review" });
+  const user = await sb("/auth/v1/user", { token });
+  if (!user.ok || !user.data?.id) return res.status(401).json({ error_key: "err_session_expired" });
+  const author = (user.data.user_metadata?.full_name || "Student").slice(0, 40);
+  // one review per student per course: a second review replaces the first
+  await db.collection("reviews").updateOne(
+    { course_id: req.params.id, user_id: user.data.id },
+    { $set: { ...review, author, ts: new Date() }, $setOnInsert: { helpful: 0 } },
+    { upsert: true },
+  );
+  res.status(201).json({ ok: true });
+}));
+
+api.get("/reviews/summary", withMongo(async (db, req, res) => {
+  const courses = await db.collection("reviews").aggregate(reviewsSummaryPipeline()).toArray();
+  res.json({ courses, source: "mongodb reviews" });
+}));
 
 api.use((req, res) => res.status(404).json({ error_key: "not_found" }));
 app.use("/api", api);
