@@ -25,7 +25,7 @@ cd web
 npm install
 npm run build && npm start      # http://localhost:3000  (site + API)
 npm run dev                     # live-reload while editing (run `npm start` too for /api)
-npm test                        # tests for the 85% / 15% split
+npm test                        # 15 tests: money split, search input, MongoDB data and pipelines
 ```
 
 API (what the professor can open in a browser):
@@ -37,7 +37,14 @@ API (what the professor can open in a browser):
 | `GET /api/stats` | content in the database: cards by status, courses, lessons, universities |
 | `GET /api/courses` | courses with the 85% / 15% split of each price |
 | `GET /api/courses/:id/quote` | the split for one course |
-| `POST /api/enroll` | demo purchase: checks the user's token, reads the price from the database, calculates the split on the server and saves it |
+| `POST /api/enroll` | demo purchase as **one Postgres transaction** (`enroll_course`): enrollment + 2 ledger rows |
+| `GET /api/search?q=topik&lang=uz` | searches roadmap, guide, courses, universities; every search is logged in `search_log` |
+| `GET /api/insights/search?days=30` | what students search for (500k-row `search_log`, one `GROUPING SETS` scan) |
+| `POST /api/events` | log an activity event (MongoDB `events`) |
+| `GET /api/events/summary?days=30` | activity dashboard (MongoDB `$facet` pipeline over 12,000+ events) |
+| `GET /api/courses/:id/reviews` | reviews of a course (MongoDB `reviews`) |
+| `POST /api/courses/:id/reviews` | write a review (signed-in students) |
+| `GET /api/reviews/summary` | average rating and 1–5 histogram per course (MongoDB `$group`) |
 
 Deploy on Render: **New → Blueprint → kubrobe/dream**. Render reads `render.yaml`, builds `web/` and redeploys on every push to `main`.
 
@@ -49,6 +56,16 @@ The site's texts shared with the app come from the app's `strings.xml` (`npm run
 2. Wait for Gradle sync, then press the green Run button. Needs an emulator or phone with **Android 8.0 (API 26) or newer**.
 3. Register a new account in the app and log in.
 4. Unit tests: right-click `app/src/test/java/uz/dream/app/MoneyTest.kt` → Run.
+
+## Big Data part
+
+PostgreSQL: a 500,000-row `search_log`, an index experiment (6.2× and 3.3× faster), a purchase transaction and
+20 analytics queries. MongoDB: `events` (12,000 docs) and `reviews` (400 docs) with aggregation pipelines.
+Results and numbers: [`docs/bigdata/README.md`](docs/bigdata/README.md).
+
+Set up once, after `schema.sql`: run `supabase/bigdata.sql`, `supabase/fixes.sql`, then `supabase/bigdata_seed.sql`
+in the SQL Editor. For MongoDB, put the Atlas connection string in Render → dream-web → Environment →
+`MONGODB_URI` (secret, never in the repository); the server creates and fills the collections on first start.
 
 ## Connect Supabase (one time)
 
@@ -141,7 +158,9 @@ Every card has a source and a status:
 - **Universities are a demo list.** They are not connected to Dream and do not see the interest list yet.
 - **Paid lessons are locked in the app only.** The database lets any client read lesson text; lock it with a Row Level Security rule before real sales.
 - Rooms refresh every 4 seconds while open (simple polling, not realtime).
+- **The free Supabase plan pauses the database after 7 days without visitors.** Open the site (or the Supabase
+  dashboard) a day before any demo; while it wakes up the site says "the database is waking up".
 
-## Author
+## Team
 
-Najmiddin Kurganov, group I24A, Ajou University in Tashkent.
+Shaxrux Muratov (group I24C, team leader) and Dilshodbek Yoʻldashev (group I24B), Ajou University in Tashkent.
