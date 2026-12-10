@@ -136,6 +136,9 @@ on conflict (user_id, course_id, party) do nothing;
 
 -- ---------- the numbers for /api/insights/search ----------
 
+-- gid = GROUPING() bitmask (1 = column not in this set): 15 query, 14 query+zero, 23 lang, 27 section, 29 day, 31 total.
+-- One scan of the time range with GROUPING SETS instead of five separate GROUP BYs:
+-- the anon role has a 3 s statement limit on Supabase, and 120k+ rows per month must fit in it.
 create or replace function public.search_insights(p_days int default 30)
 returns jsonb
 language sql
@@ -143,25 +146,26 @@ stable
 security definer
 set search_path = ''
 as $$
-  with recent as (
-    select query, section, lang, results, created_at
-    from public.search_log
-    where created_at >= now() - make_interval(days => least(greatest(p_days, 1), 365))
+  with params as (select least(greatest(p_days, 1), 365) as days),
+  g as (
+    select lower(s.query) as q, s.lang, s.section, s.created_at::date as day, (s.results = 0) as zero,
+           grouping(lower(s.query), s.lang, s.section, s.created_at::date, (s.results = 0)) as gid,
+           count(*) as n
+    from public.search_log s, params
+    where s.created_at >= now() - make_interval(days => params.days)
+    group by grouping sets ((lower(s.query)), (lower(s.query), (s.results = 0)), (s.lang), (s.section), (s.created_at::date), ())
   )
   select jsonb_build_object(
-    'days', least(greatest(p_days, 1), 365),
-    'total', (select count(*) from recent),
+    'days', (select days from params),
+    'total', coalesce((select n from g where gid = 31), 0),
     'all_time', (select count(*) from public.search_log),
-    'top_queries', coalesce((select jsonb_agg(t) from (
-        select lower(query) as query, count(*) as n from recent group by 1 order by n desc limit 10) t), '[]'),
-    'zero_results', coalesce((select jsonb_agg(t) from (
-        select lower(query) as query, count(*) as n from recent where results = 0 group by 1 order by n desc limit 10) t), '[]'),
-    'by_lang', coalesce((select jsonb_object_agg(lang, n) from (
-        select lang, count(*) as n from recent group by lang) t), '{}'),
-    'by_section', coalesce((select jsonb_object_agg(section, n) from (
-        select section, count(*) as n from recent group by section) t), '{}'),
-    'per_day', coalesce((select jsonb_agg(t order by t.day) from (
-        select created_at::date as day, count(*) as n from recent group by 1) t), '[]')
+    'top_queries', coalesce((select jsonb_agg(jsonb_build_object('query', q, 'n', n) order by n desc)
+        from (select q, n from g where gid = 15 order by n desc limit 10) t), '[]'),
+    'zero_results', coalesce((select jsonb_agg(jsonb_build_object('query', q, 'n', n) order by n desc)
+        from (select q, n from g where gid = 14 and zero order by n desc limit 10) t), '[]'),
+    'by_lang', coalesce((select jsonb_object_agg(lang, n) from g where gid = 23), '{}'),
+    'by_section', coalesce((select jsonb_object_agg(section, n) from g where gid = 27), '{}'),
+    'per_day', coalesce((select jsonb_agg(jsonb_build_object('day', day, 'n', n) order by day) from g where gid = 29), '[]')
   );
 $$;
 revoke all on function public.search_insights(int) from public;
