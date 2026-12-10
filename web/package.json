@@ -12,7 +12,7 @@
     "strings": "node scripts/strings.mjs",
     "build": "tsc -b && vite build",
     "start": "node server/index.mjs",
-    "test": "node --test server/money.test.mjs"
+    "test": "node --test server/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/onest": "^5.3.1",
