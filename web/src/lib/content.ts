@@ -38,7 +38,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 let cache: Promise<Content> | null = null;
 
 /** Content from Supabase; if the database cannot be reached, the built-in copy (same rows) is used. */
-export function loadContent(): Promise<Content> {
+function loadContent(): Promise<Content> {
   if (!cache) {
     cache = withTimeout(
       Promise.all([

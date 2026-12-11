@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/auth-js";
 import { supabase } from "./supabase";
 
 export type Profile = { full_name: string; goal: string };
@@ -34,7 +34,7 @@ export function toUserError(e: unknown): UserError {
 }
 
 /** Emails are compared without case by Supabase Auth; send them the same way everywhere. */
-export const normEmail = (email: string) => email.trim().toLowerCase();
+const normEmail = (email: string) => email.trim().toLowerCase();
 
 type Ctx = {
   session: Session | null;

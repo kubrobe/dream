@@ -28,7 +28,7 @@ export const Rooms = {
 };
 
 export const GOALS = ["bachelor", "master", "language", "exchange"] as const;
-export type Goal = (typeof GOALS)[number];
+type Goal = (typeof GOALS)[number];
 
 /** Also understands the Russian words saved by the first version of the app. */
 export function goalOf(saved: string): Goal | null {
@@ -42,7 +42,7 @@ export function goalOf(saved: string): Goal | null {
 }
 
 /** Tile colours, same pairs as the app's hangul tiles. */
-export const TILE_GRADIENTS = [
+const TILE_GRADIENTS = [
   ["#0B7F7A", "#16B5AB"],
   ["#E59A12", "#F6C453"],
   ["#0E5E7A", "#2A9CC4"],

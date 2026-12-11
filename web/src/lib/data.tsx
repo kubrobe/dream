@@ -101,7 +101,7 @@ export function UserDataProvider({ children }: { children: ReactNode }) {
 export const useUserData = () => useContext(DataCtx);
 
 // ---------------------------------------------------------------- rooms
-export type Message = { id: number; room_id: string; user_id: string; author: string; body: string; created_at: string };
+type Message = { id: number; room_id: string; user_id: string; author: string; body: string; created_at: string };
 
 /** Messages of one room. Refreshes every 4 seconds while the room is open, like the app. */
 export function useRoom(roomId: string, enabled = true) {
@@ -141,7 +141,7 @@ export function useRoom(roomId: string, enabled = true) {
 }
 
 // ---------------------------------------------------------------- questions to the teacher
-export type Question = { id: number; course_id: string; body: string; answer: string; created_at: string };
+type Question = { id: number; course_id: string; body: string; answer: string; created_at: string };
 
 export function useQuestions(courseId: string, enabled: boolean) {
   const { userId } = useAuth();
