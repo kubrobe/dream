@@ -52,7 +52,7 @@ export function loadContent(): Promise<Content> {
       .then(([cards, courses, lessons, universities]) =>
         cards.length ? { cards, courses, lessons, universities, live: true } : seed,
       )
-      .catch(() => seed);
+      .catch(() => { cache = null; return seed; }); // try again next time (the database may be waking up)
   }
   return cache;
 }

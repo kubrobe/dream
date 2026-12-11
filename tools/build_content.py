@@ -740,10 +740,25 @@ drop policy if exists "own questions insert" on public.questions;
 create policy "own questions insert" on public.questions for insert to authenticated with check (auth.uid() = user_id);
 
 -- rooms: any signed-in user reads, and writes only under their own id
+-- topic rooms are open to every signed-in student; a course room only to students who bought the course
+create or replace function public.can_use_room(room text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select room in ('topic_lang', 'topic_univ', 'topic_docs', 'topic_visa', 'topic_arrival',
+                  'topic_first90', 'topic_health', 'topic_work', 'topic_life')
+      or (room like 'course\_%' and exists (
+            select 1 from public.enrollments e where e.user_id = auth.uid() and e.course_id = substr(room, 8)));
+$fn$;
+revoke all on function public.can_use_room(text) from public;
+grant execute on function public.can_use_room(text) to authenticated;
 drop policy if exists "rooms read" on public.messages;
-create policy "rooms read" on public.messages for select to authenticated using (true);
+create policy "rooms read" on public.messages for select to authenticated using (public.can_use_room(room_id));
 drop policy if exists "rooms write" on public.messages;
-create policy "rooms write" on public.messages for insert to authenticated with check (auth.uid() = user_id);
+create policy "rooms write" on public.messages for insert to authenticated with check (auth.uid() = user_id and public.can_use_room(room_id));
 
 -- ---------- content ----------
 """

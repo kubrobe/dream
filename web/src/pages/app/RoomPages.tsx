@@ -7,7 +7,8 @@ import { useAuth, type UserError } from "../../lib/auth";
 import { useRoom, useUserData } from "../../lib/data";
 import { useToast } from "../../lib/toast";
 import { useContent } from "../../lib/content";
-import { Rooms, SECTIONS, sectionGlyph, sectionsOf, sectionTitleKey } from "../../lib/sections";
+import { findSection, Rooms, SECTIONS, sectionGlyph, sectionsOf, sectionTitleKey } from "../../lib/sections";
+import NotFound from "../NotFound";
 
 export function RoomsPage() {
   const { t, lang } = useI18n();
@@ -65,7 +66,6 @@ export function RoomPage() {
   const { courses } = useContent();
   const { owned } = useUserData();
   const toast = useToast();
-  const { messages, loaded, send } = useRoom(roomId);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -75,8 +75,12 @@ export function RoomPage() {
   const title = isCourse ? (course ? pick(course, "title", lang) : t("course_room")) : t(sectionTitleKey(Rooms.sectionKey(roomId)));
   const glyph = isCourse ? course?.glyph ?? "꿈" : sectionGlyph(Rooms.sectionKey(roomId));
   const locked = isCourse && !owned.has(Rooms.courseId(roomId));
+  const known = isCourse ? !!course : !!findSection(Rooms.sectionKey(roomId));
+  const { messages, loaded, send } = useRoom(roomId, known && !locked);
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length]);
+
+  if (!known && courses.length) return <NotFound />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

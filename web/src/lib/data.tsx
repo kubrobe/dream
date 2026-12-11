@@ -104,7 +104,7 @@ export const useUserData = () => useContext(DataCtx);
 export type Message = { id: number; room_id: string; user_id: string; author: string; body: string; created_at: string };
 
 /** Messages of one room. Refreshes every 4 seconds while the room is open, like the app. */
-export function useRoom(roomId: string) {
+export function useRoom(roomId: string, enabled = true) {
   const { userId, profile } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -120,10 +120,11 @@ export function useRoom(roomId: string) {
 
   useEffect(() => {
     setMessages([]); setLoaded(false);
+    if (!enabled) return;
     refresh().catch(() => setLoaded(true));
     const timer = setInterval(() => { if (!document.hidden) refresh().catch(() => {}); }, 4000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, enabled]);
 
   const send = useCallback(async (text: string) => {
     const body = text.trim();

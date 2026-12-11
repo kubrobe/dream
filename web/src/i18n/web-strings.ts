@@ -114,7 +114,6 @@ export const WEB_STRINGS: Record<string, Entry> = {
   open_room: { en: "Open the room", ru: "Открыть комнату", uz: "Xonani ochish" },
   read: { en: "Read", ru: "Читать", uz: "Oʻqish" },
   hello: { en: "Hi, %1$s", ru: "Привет, %1$s", uz: "Salom, %1$s" },
-  step_n: { en: "Step %1$d", ru: "Шаг %1$d", uz: "%1$d-qadam" },
   stage_n: { en: "Stage %1$d", ru: "Этап %1$d", uz: "%1$d-bosqich" },
   steps_in_stage: { en: "%1$d of %2$d", ru: "%1$d из %2$d", uz: "%2$d tadan %1$d" },
   course_room_locked: { en: "Buy the course to join its room", ru: "Купи курс, чтобы войти в комнату", uz: "Xonaga kirish uchun kursni sotib oling" },
